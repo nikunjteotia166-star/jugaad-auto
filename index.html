@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jugaad Auto</title>
+<meta name="claude:search" content="A one-tap lane dodging arcade game. Steer an auto rickshaw, collect coins and avoid cows and road blocks as the speed rises.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{height:100%;margin:0}
+body{background:#1f3d36;color:#fff8e1;font-family:"Baloo 2",system-ui,sans-serif;display:flex;justify-content:center;touch-action:manipulation;user-select:none}
+#g{position:relative;width:min(100%,420px);height:100%}
+canvas{width:100%;height:100%;display:block}
+#o{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#1f3d36e6;text-align:center;padding:20px}
+h1{margin:0;font-size:2.6rem;color:#ffc928}
+p{margin:0}
+button{font:800 1.2rem "Baloo 2",sans-serif;border:0;border-radius:12px;padding:10px 26px;background:#ffc928;color:#1f3d36;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="g">
+<canvas id="c"></canvas>
+<div id="o"><h1>Jugaad Auto</h1><p id="m">Tap left or right to steer. Grab coins, dodge cows and barriers. 🛡️ blocks one crash, 🧲 pulls in coins.</p><button id="b">Start game</button></div>
+</div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),o=document.getElementById('o'),m=document.getElementById('m'),b=document.getElementById('b');
+let W,H,lane,ax,items,score,speed,gap,run=false,last,road=0,best=0,shield,magnet,level,note,noteT,ac;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+function size(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const lx=l=>W*(l+.5)/3;
+function beep(f,d=.1,type='square'){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+function say(t){note=t;noteT=1.4}
+function start(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}shield=false;magnet=0;level=1;noteT=0;lane=1;ax=lx(1);items=[];score=0;speed=260;gap=0;run=true;o.style.display='none';last=performance.now();requestAnimationFrame(loop)}
+function move(d){if(run)lane=Math.max(0,Math.min(2,lane+d))}
+c.onpointerdown=e=>move(e.offsetX<W/2?-1:1);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1)});
+b.onclick=start;
+function emoji(t,px,py,s){x.font=s+'px serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(t,px,py)}
+function draw(){
+ x.fillStyle=['#3b3f45','#2b2d52','#4a3540','#1f3f4a'][((level||1)-1)%4];x.fillRect(0,0,W,H);
+ x.fillStyle='#ffc928';for(let l=1;l<3;l++)for(let y=road-70;y<H;y+=70)x.fillRect(W*l/3-3,y,6,36);
+ items.forEach(i=>emoji(i.t,lx(i.l),i.y,48));
+ emoji('🛺',ax,H-90,62);
+ x.fillStyle='#fff8e1';x.font='800 24px "Baloo 2",sans-serif';x.textAlign='left';x.fillText('Score '+score,14,28);
+ x.textAlign='right';x.fillText('Best '+best,W-14,28);
+ x.textAlign='left';x.fillText('Level '+(level||1),14,56);
+ if(magnet>0){x.textAlign='right';x.fillText('🧲 '+Math.ceil(magnet)+'s',W-14,56)}
+ if(shield){x.strokeStyle='#6ee7ff';x.lineWidth=4;x.beginPath();x.arc(ax,H-90,42,0,7);x.stroke()}
+ if(noteT>0){x.textAlign='center';x.fillStyle='#ffc928';x.fillText(note,W/2,H*.3)}
+}
+function loop(t){
+ const dt=Math.min((t-last)/1000,.05);last=t;
+ speed+=9*dt;road=(road+speed*dt)%70;ax+=(lx(lane)-ax)*Math.min(1,dt*18);gap-=speed*dt;
+ if(gap<=0){const l=Math.random()*3|0;const k=Math.random();items.push({l,y:-40,t:k<.05?'🛡️':k<.1?'🧲':k<.45?'🪙':k<.72?'🐄':'🚧'});gap=190}
+ magnet-=dt;noteT-=dt;const n=1+(score/100|0);if(n>level){level=n;speed+=25;say('Level '+n+'!');beep(880,.25)}
+ for(const i of items){
+  if(magnet>0&&i.t==='🪙'&&i.y>H*.45&&i.y<H-70)i.l=lane;
+  i.y+=speed*dt;
+  if(!i.done&&i.l===lane&&Math.abs(i.y-(H-90))<44){
+   i.done=true;
+   if(i.t==='🪙'){score+=10;i.y=H+99;beep(1200)}
+   else if(i.t==='🛡️'){shield=true;i.y=H+99;say('Shield on!');beep(600,.2,'sine')}
+   else if(i.t==='🧲'){magnet=6;i.y=H+99;say('Coin magnet!');beep(700,.2,'sine')}
+   else if(shield){shield=false;i.y=H+99;say('Shield saved you!');beep(250,.2)}
+   else{run=false;beep(120,.5,'sawtooth')}
+  }
+  if(!i.done&&i.y>H-40&&(i.t==='🐄'||i.t==='🚧')&&!i.passed){i.passed=true;score++}
+ }
+ items=items.filter(i=>i.y<H+50);
+ draw();
+ if(run)return requestAnimationFrame(loop);
+ best=Math.max(best,score);try{localStorage.setItem('best',best)}catch(e){}
+ m.textContent='Crash! Score: '+score+' | Level: '+level+' | Best: '+best;b.textContent='Play again';o.style.display='flex';
+}
+items=[];score=0;ax=lx(1);draw();
+</script>
+</body>
+</html>
